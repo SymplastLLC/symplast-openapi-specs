@@ -144,7 +144,7 @@ one group per source spec named from the spec's `info.title` — so the portal w
 
 ```json
 {
-  "sections": ["Scheduling", "Financials", "Practice", "Patients", "Clinical", "Multimedia", "Documents", "Insurance"]
+  "sections": ["Scheduling", "Financials", "Practice", "Patients", "Clinical", "Insurance"]
 }
 ```
 
@@ -155,9 +155,6 @@ one group per source spec named from the spec's `info.title` — so the portal w
   and `Document Types` tags, and `multimedia-api-public`'s `Media`, `Media Tags` and `Albums` tags. Its scopes
   are `clinical.*`, matching the section name. Both specs are generated and pushed by the devops-actions
   `publish-openapi-spec` action from their own repos — bot-owned, never hand-edited here.
-- `Multimedia` and `Documents` are **transitional**: they hold those tags until each service emits
-  `x-domain: Clinical`. A tag naming an unlisted section fails the compose, so they leave the list only after
-  both services ship (PLA-1769). A section with no tags is omitted, so `Clinical` is invisible until then.
 - `Insurance` is fed by `insurance-api-public` (`specs/insurance-api-public/openapi.json`), pushed the same way
   from `insurance-api`. Its `Claims` and `Payers` tags carry `x-domain: Insurance`.
 - A tag's section comes from its own `x-domain` extension, which the owning service emits. Every surface

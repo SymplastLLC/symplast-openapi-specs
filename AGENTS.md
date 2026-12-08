@@ -130,7 +130,7 @@ and rebuilds it from `sections/<audience>.json`.
 
 ```json
 {
-  "sections": ["Scheduling", "Financials", "Practice", "Patients", "Clinical", "Multimedia", "Documents", "Insurance"]
+  "sections": ["Scheduling", "Financials", "Practice", "Patients", "Clinical", "Insurance"]
 }
 ```
 
@@ -154,11 +154,6 @@ by the devops-actions `publish-openapi-spec` action from their own repos:
 
 Each tag carries `x-domain: Clinical`; fix them in the owning service, never here. The two specs share
 `IFormFile`, so `canonical/public/IFormFile.json` documents the unified schema.
-
-**`Multimedia` and `Documents` are transitional sections.** Until documents-api (PLA-1766) and multimedia-api
-(PLA-1767) publish with `x-domain: Clinical`, their tags still name these sections, and a tag naming an unlisted
-section fails the compose. `Clinical` meanwhile has no tags, so it is omitted from the output. Remove both from
-`sections` once both services have shipped (PLA-1769, step 2).
 
 The `Insurance` section is fed by `insurance-api-public` — `specs/insurance-api-public/openapi.json`, pushed the
 same way from the `insurance-api` repo (PLA-1584). Its `Claims` and `Payers` tags carry `x-domain: Insurance`; fix
