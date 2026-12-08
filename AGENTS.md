@@ -130,7 +130,7 @@ and rebuilds it from `sections/<audience>.json`.
 
 ```json
 {
-  "sections": ["Scheduling", "Financials", "Practice", "Patients", "Multimedia", "Documents", "Insurance"]
+  "sections": ["Scheduling", "Financials", "Practice", "Patients", "Clinical", "Multimedia", "Documents", "Insurance"]
 }
 ```
 
@@ -144,14 +144,21 @@ and rebuilds it from `sections/<audience>.json`.
 (`legacy-api` and `users-api` both land in `Practice`) and one service to span several sections. A spec-level
 mapping cannot express either.
 
-The `Multimedia` section is fed by `multimedia-api-public` — `specs/multimedia-api-public/openapi.json`,
-bot-owned like every `specs/**` file, pushed by the devops-actions `publish-openapi-spec` action from the
-`multimedia-api` repo. Its tags carry `x-domain: Multimedia`; fix them in `multimedia-api`, never here.
+The `Clinical` section (PLA-1764) holds the patient file's Documents and Media tabs, and its scopes are
+`clinical.*`, matching the section name. It is fed by two specs, bot-owned like every `specs/**` file and pushed
+by the devops-actions `publish-openapi-spec` action from their own repos:
 
-The `Documents` section is fed by `documents-api-public` — `specs/documents-api-public/openapi.json`, pushed the
-same way from the `documents-api` repo. Its `Documents` and `Document Types` tags carry `x-domain: Documents`; fix
-them in `documents-api`, never here. It shares `IFormFile` with `multimedia-api-public`, so
-`canonical/public/IFormFile.json` documents the unified schema.
+- `documents-api-public` (`documents-api`): the `Documents` and `Document Types` tags.
+- `multimedia-api-public` (`multimedia-api`): the `Media`, `Media Tags` and `Albums` tags (renamed from `Files`
+  and `Tags` in PLA-1767).
+
+Each tag carries `x-domain: Clinical`; fix them in the owning service, never here. The two specs share
+`IFormFile`, so `canonical/public/IFormFile.json` documents the unified schema.
+
+**`Multimedia` and `Documents` are transitional sections.** Until documents-api (PLA-1766) and multimedia-api
+(PLA-1767) publish with `x-domain: Clinical`, their tags still name these sections, and a tag naming an unlisted
+section fails the compose. `Clinical` meanwhile has no tags, so it is omitted from the output. Remove both from
+`sections` once both services have shipped (PLA-1769, step 2).
 
 The `Insurance` section is fed by `insurance-api-public` — `specs/insurance-api-public/openapi.json`, pushed the
 same way from the `insurance-api` repo (PLA-1584). Its `Claims` and `Payers` tags carry `x-domain: Insurance`; fix
