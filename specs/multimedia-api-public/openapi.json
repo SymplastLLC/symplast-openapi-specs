@@ -3,7 +3,7 @@
   "info": {
     "title": "Symplast Multimedia Public API",
     "description": "Authenticated public surface for patient photos, videos and documents: upload to a patient's chart, a change feed of file metadata, short-lived content links, practice albums, and file tags.",
-    "version": "2.81.27"
+    "version": "2.82.4"
   },
   "servers": [
     {
@@ -14,10 +14,10 @@
     "/v1/multimedia/files": {
       "post": {
         "tags": [
-          "Files"
+          "Media"
         ],
         "summary": "Upload a file to a patient's chart",
-        "description": "**Required scope:** `multimedia.files.write`\n\nUploads one photo, video or document (`multipart/form-data`, at most 100 MiB) for a patient the signed-in user\ncan access, optionally linked to one of that patient's appointments. Images get large, medium and small\nthumbnails; videos get them shortly after upload. New tag names join the practice's tag catalog; system tags\ncannot be set. The file is attributed to the signed-in user and the calling App.\n\nWithout `id`, every call creates a new file, so a retried upload creates a second file.\n\nTo retry safely, generate a new random UUID (version 4) for each file and send it as `id`, with the\ncontent's `sha256`. The `id` becomes the file's id. Reuse an `id` only to retry the same file: a retry\nwith the same `id`, patient, file name and `sha256` returns the original `201` with the stored file, and\ndoes not apply its other fields again (change tags through the tag routes). The same `id` with anything\nelse is a `409 file-id-conflict`; an existing file is never replaced. While the first attempt is still\nrunning, a retry gets `409 upload-in-progress` with `Retry-After`; after an attempt that failed part-way,\na retry finishes the upload.",
+        "description": "**Required scope:** `clinical.media.write` (also accepted: `multimedia.files.write`)\n\nUploads one photo, video or document (`multipart/form-data`, at most 100 MiB) for a patient the signed-in user\ncan access, optionally linked to one of that patient's appointments. Images get large, medium and small\nthumbnails; videos get them shortly after upload. New tag names join the practice's tag catalog; system tags\ncannot be set. The file is attributed to the signed-in user and the calling App.\n\nWithout `id`, every call creates a new file, so a retried upload creates a second file.\n\nTo retry safely, generate a new random UUID (version 4) for each file and send it as `id`, with the\ncontent's `sha256`. The `id` becomes the file's id. Reuse an `id` only to retry the same file: a retry\nwith the same `id`, patient, file name and `sha256` returns the original `201` with the stored file, and\ndoes not apply its other fields again (change tags through the tag routes). The same `id` with anything\nelse is a `409 file-id-conflict`; an existing file is never replaced. While the first attempt is still\nrunning, a retry gets `409 upload-in-progress` with `Retry-After`; after an attempt that failed part-way,\na retry finishes the upload.",
         "operationId": "UploadFile",
         "requestBody": {
           "content": {
@@ -93,10 +93,10 @@
       },
       "get": {
         "tags": [
-          "Files"
+          "Media"
         ],
         "summary": "List files (change feed)",
-        "description": "**Required scope:** `multimedia.files.read`\n\nReturns a cursor-paged feed of the tenant's files that the signed-in user may access. Ordered by `updatedAt`\nascending, then `id` ascending. Resume with `updatedSince` or follow `next`. `updatedAt` is the last change to the\nfile's metadata, at one-second resolution; every write moves a file, including tag, status and description\nchanges. Files in every status are included (`active`, `hidden`, `deleted`), so a consumer observes deletions.\nFilter with `updatedSince` (inclusive), `patientId`, `appointmentId` and `type`.\n\nDelivery is at-least-once across passes: dedupe on `id` keeping the highest `updatedAt`, and resume at\n`updatedSince = lastSeenUpdatedAt`.",
+        "description": "**Required scope:** `clinical.media.read` (also accepted: `multimedia.files.read`)\n\nReturns a cursor-paged feed of the tenant's files that the signed-in user may access. Ordered by `updatedAt`\nascending, then `id` ascending. Resume with `updatedSince` or follow `next`. `updatedAt` is the last change to the\nfile's metadata, at one-second resolution; every write moves a file, including tag, status and description\nchanges. Files in every status are included (`active`, `hidden`, `deleted`), so a consumer observes deletions.\nFilter with `updatedSince` (inclusive), `patientId`, `appointmentId` and `type`.\n\nDelivery is at-least-once across passes: dedupe on `id` keeping the highest `updatedAt`, and resume at\n`updatedSince = lastSeenUpdatedAt`.",
         "operationId": "GetFiles",
         "parameters": [
           {
@@ -201,10 +201,10 @@
     "/v1/multimedia/files/{id}": {
       "get": {
         "tags": [
-          "Files"
+          "Media"
         ],
         "summary": "Get a file's metadata",
-        "description": "**Required scope:** `multimedia.files.read`\n\nReturns one file of the tenant that the signed-in user may access.",
+        "description": "**Required scope:** `clinical.media.read` (also accepted: `multimedia.files.read`)\n\nReturns one file of the tenant that the signed-in user may access.",
         "operationId": "GetFileById",
         "parameters": [
           {
@@ -254,10 +254,10 @@
     "/v1/multimedia/files/{id}/content": {
       "get": {
         "tags": [
-          "Files"
+          "Media"
         ],
         "summary": "Get a short-lived download link",
-        "description": "**Required scope:** `multimedia.files.read`\n\nReturns a presigned URL for the file's `original` content (default) or, when `hasThumbnail` is true, its\n`large`, `medium` or `small` thumbnail, with the time it expires. Download it without an `Authorization`\nheader. Request a new link rather than caching one. JPEG, TIFF and HEIC originals are stored auto-oriented with\ntheir metadata removed, so the `original` download can differ from the uploaded bytes and from `size`.",
+        "description": "**Required scope:** `clinical.media.read` (also accepted: `multimedia.files.read`)\n\nReturns a presigned URL for the file's `original` content (default) or, when `hasThumbnail` is true, its\n`large`, `medium` or `small` thumbnail, with the time it expires. Download it without an `Authorization`\nheader. Request a new link rather than caching one. JPEG, TIFF and HEIC originals are stored auto-oriented with\ntheir metadata removed, so the `original` download can differ from the uploaded bytes and from `size`.",
         "operationId": "GetFileContent",
         "parameters": [
           {
@@ -331,10 +331,10 @@
     "/v1/multimedia/files/{id}/tags": {
       "post": {
         "tags": [
-          "Tags"
+          "Media Tags"
         ],
         "summary": "Add tags to a file",
-        "description": "**Required scope:** `multimedia.files.tags.write`\n\nAdds regular tags to a file the signed-in user may access. A name matching a catalog tag (ignoring case) takes\nthe catalog's casing; a new name joins the practice's tag catalog; a tag the file already has is left alone.\nSystem tags (names starting with `~`) are rejected. Returns the updated file.",
+        "description": "**Required scope:** `clinical.media-tags.write` (also accepted: `multimedia.files.tags.write`)\n\nAdds regular tags to a file the signed-in user may access. A name matching a catalog tag (ignoring case) takes\nthe catalog's casing; a new name joins the practice's tag catalog; a tag the file already has is left alone.\nSystem tags (names starting with `~`) are rejected. Returns the updated file.",
         "operationId": "AddFileTags",
         "parameters": [
           {
@@ -404,10 +404,10 @@
     "/v1/multimedia/files/{id}/tags/{name}": {
       "delete": {
         "tags": [
-          "Tags"
+          "Media Tags"
         ],
         "summary": "Remove a tag from a file",
-        "description": "**Required scope:** `multimedia.files.tags.write`\n\nRemoves one regular tag (matched ignoring case) from a file the signed-in user may access. System tags cannot\nbe removed. The practice's tag catalog is unchanged.",
+        "description": "**Required scope:** `clinical.media-tags.write` (also accepted: `multimedia.files.tags.write`)\n\nRemoves one regular tag (matched ignoring case) from a file the signed-in user may access. System tags cannot\nbe removed. The practice's tag catalog is unchanged.",
         "operationId": "RemoveFileTag",
         "parameters": [
           {
@@ -462,7 +462,7 @@
           "Albums"
         ],
         "summary": "List albums",
-        "description": "**Required scope:** `multimedia.albums.read`\n\nReturns a cursor-paged list of the practice's active albums. Ordered by `id` ascending, which is not\nalphabetical; sort client-side for display. Follow `next` to page further. Album audiences are never returned.",
+        "description": "**Required scope:** `clinical.albums.read` (also accepted: `multimedia.albums.read`)\n\nReturns a cursor-paged list of the practice's active albums. Ordered by `id` ascending, which is not\nalphabetical; sort client-side for display. Follow `next` to page further. Album audiences are never returned.",
         "operationId": "GetAlbums",
         "parameters": [
           {
@@ -526,7 +526,7 @@
           "Albums"
         ],
         "summary": "Get an album",
-        "description": "**Required scope:** `multimedia.albums.read`\n\nReturns one active album.",
+        "description": "**Required scope:** `clinical.albums.read` (also accepted: `multimedia.albums.read`)\n\nReturns one active album.",
         "operationId": "GetAlbumById",
         "parameters": [
           {
@@ -576,10 +576,10 @@
     "/v1/multimedia/albums/{id}/files": {
       "get": {
         "tags": [
-          "Files"
+          "Media"
         ],
         "summary": "List an album's files",
-        "description": "**Required scope:** `multimedia.files.read`\n\nReturns the files carrying ANY of the album's tag names, with the same paging, shape and per-user patient\nrestriction as the file feed. Ordered by `updatedAt` ascending, then `id` ascending. Follow `next` to page\nfurther.",
+        "description": "**Required scope:** `clinical.media.read` (also accepted: `multimedia.files.read`)\n\nReturns the files carrying ANY of the album's tag names, with the same paging, shape and per-user patient\nrestriction as the file feed. Ordered by `updatedAt` ascending, then `id` ascending. Follow `next` to page\nfurther.",
         "operationId": "GetAlbumFiles",
         "parameters": [
           {
@@ -659,10 +659,10 @@
     "/v1/multimedia/tags": {
       "get": {
         "tags": [
-          "Tags"
+          "Media Tags"
         ],
         "summary": "List the practice's tag catalog",
-        "description": "**Required scope:** `multimedia.files.read`\n\nReturns a cursor-paged list of the practice's tag names, optionally filtered by a case-insensitive name\nprefix (`search`). Ordered by the tag's internal id ascending, which is not returned, so the order is not\nalphabetical; sort client-side for display. Follow `next` to page further.",
+        "description": "**Required scope:** `clinical.media.read` (also accepted: `multimedia.files.read`)\n\nReturns a cursor-paged list of the practice's tag names, optionally filtered by a case-insensitive name\nprefix (`search`). Ordered by the tag's internal id ascending, which is not returned, so the order is not\nalphabetical; sort client-side for display. Follow `next` to page further.",
         "operationId": "GetTags",
         "parameters": [
           {
@@ -1220,19 +1220,19 @@
   ],
   "tags": [
     {
-      "name": "Files",
-      "description": "Photos and other media files in patients' charts. Sync them from the change feed, download through a short-lived link, or upload a new file to a chart.",
-      "x-domain": "Multimedia"
+      "name": "Media",
+      "description": "Photos, videos and other files on the Media tab of patients' charts. Sync them from the change feed, download through a short-lived link, or upload a new file to a chart.",
+      "x-domain": "Clinical"
     },
     {
-      "name": "Tags",
-      "description": "The practice's labels for files. List them, and add or remove them on a file.",
-      "x-domain": "Multimedia"
+      "name": "Media Tags",
+      "description": "The practice's labels for media. List them, and add or remove them on a file.",
+      "x-domain": "Clinical"
     },
     {
       "name": "Albums",
-      "description": "Named groups of files that the practice has set up. List the albums, then list the files in one.",
-      "x-domain": "Multimedia"
+      "description": "Named groups of media that the practice has set up. List the albums, then list the media in one.",
+      "x-domain": "Clinical"
     }
   ]
 }
