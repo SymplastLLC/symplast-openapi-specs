@@ -3,7 +3,7 @@
   "info": {
     "title": "Symplast Documents Public API",
     "description": "Authenticated public surface for patient documents: upload to a patient's chart, a change feed of document metadata, short-lived content links, and the practice's document types.",
-    "version": "1.46.7"
+    "version": "1.46.10"
   },
   "servers": [
     {
@@ -17,7 +17,7 @@
           "Documents"
         ],
         "summary": "Upload a document to a patient's chart",
-        "description": "**Required scope:** `documents.files.write`\n\nUploads one document (`multipart/form-data`, at most 100 MiB) for a patient the signed-in user can access,\nfiled under an uploadable document type (see `GET /v1/documents/document-types`), an active provider and,\noptionally, an active location. The document is stored exactly as a document uploaded in Symplast and is\nattributed to the signed-in user. When `sharedWithPatient` is true, the patient receives the usual\nnotification.\n\nThere is no idempotency key: a retried upload creates a second document. `sha256` is an integrity check only.",
+        "description": "**Required scope:** `clinical.documents.write` (also accepted: `documents.files.write`)\n\nUploads one document (`multipart/form-data`, at most 100 MiB) for a patient the signed-in user can access,\nfiled under an uploadable document type (see `GET /v1/documents/document-types`), an active provider and,\noptionally, an active location. The document is stored exactly as a document uploaded in Symplast and is\nattributed to the signed-in user. When `sharedWithPatient` is true, the patient receives the usual\nnotification.\n\nThere is no idempotency key: a retried upload creates a second document. `sha256` is an integrity check only.",
         "operationId": "UploadDocument",
         "requestBody": {
           "content": {
@@ -87,7 +87,7 @@
           "Documents"
         ],
         "summary": "List documents (change feed)",
-        "description": "**Required scope:** `documents.files.read`\n\nReturns a cursor-paged feed of the documents the signed-in user may access. Ordered by `updatedAt` ascending,\nthen `id` ascending. Resume with `updatedSince` or follow `next`. `updatedAt` is the latest change to the\ndocument, to its consent form's status, or to whether it is shared with the patient. Filter with\n`updatedSince` (UTC, inclusive), `patientId` and `documentTypeId`. Pending consent forms are never returned.\n\nWith `updatedSince`, deleted documents are included with `isDeleted: true`, so a consumer observes deletions;\nwithout it, only active documents are returned. Documents removed permanently (rare, internal only) do not\nappear.\n\nDelivery is at-least-once across passes: dedupe on `id` keeping the highest `updatedAt`, and resume at\n`updatedSince = lastSeenUpdatedAt - 1 hour` (the overlap absorbs daylight-saving changes on the server).",
+        "description": "**Required scope:** `clinical.documents.read` (also accepted: `documents.files.read`)\n\nReturns a cursor-paged feed of the documents the signed-in user may access. Ordered by `updatedAt` ascending,\nthen `id` ascending. Resume with `updatedSince` or follow `next`. `updatedAt` is the latest change to the\ndocument, to its consent form's status, or to whether it is shared with the patient. Filter with\n`updatedSince` (UTC, inclusive), `patientId` and `documentTypeId`. Pending consent forms are never returned.\n\nWith `updatedSince`, deleted documents are included with `isDeleted: true`, so a consumer observes deletions;\nwithout it, only active documents are returned. Documents removed permanently (rare, internal only) do not\nappear.\n\nDelivery is at-least-once across passes: dedupe on `id` keeping the highest `updatedAt`, and resume at\n`updatedSince = lastSeenUpdatedAt - 1 hour` (the overlap absorbs daylight-saving changes on the server).",
         "operationId": "GetDocuments",
         "parameters": [
           {
@@ -180,7 +180,7 @@
           "Documents"
         ],
         "summary": "Get a document's metadata",
-        "description": "**Required scope:** `documents.files.read`\n\nReturns one active document that the signed-in user may access.",
+        "description": "**Required scope:** `clinical.documents.read` (also accepted: `documents.files.read`)\n\nReturns one active document that the signed-in user may access.",
         "operationId": "GetDocumentById",
         "parameters": [
           {
@@ -233,7 +233,7 @@
           "Documents"
         ],
         "summary": "Get a short-lived download link",
-        "description": "**Required scope:** `documents.files.read`\n\nReturns a presigned URL for the document's original content, with the time it expires. Download it without\nan `Authorization` header. Request a new link rather than caching one.",
+        "description": "**Required scope:** `clinical.documents.read` (also accepted: `documents.files.read`)\n\nReturns a presigned URL for the document's original content, with the time it expires. Download it without\nan `Authorization` header. Request a new link rather than caching one.",
         "operationId": "GetDocumentContent",
         "parameters": [
           {
@@ -286,7 +286,7 @@
           "Document Types"
         ],
         "summary": "List document types",
-        "description": "**Required scope:** `documents.files.read`\n\nReturns a cursor-paged list of the practice's active document types. Ordered by `id` ascending. Every type a\ndocument can carry is listed; `uploadable` is false for types that do not accept uploads (consent forms, read-only system\nfolders, and types the app generates itself).",
+        "description": "**Required scope:** `clinical.documents.read` (also accepted: `documents.files.read`)\n\nReturns a cursor-paged list of the practice's active document types. Ordered by `id` ascending. Every type a\ndocument can carry is listed; `uploadable` is false for types that do not accept uploads (consent forms, read-only system\nfolders, and types the app generates itself).",
         "operationId": "GetDocumentTypes",
         "parameters": [
           {
@@ -730,12 +730,12 @@
     {
       "name": "Documents",
       "description": "Documents in patients' charts, such as forms, letters and consents. Sync them from the change feed, download the content through a short-lived link, or upload a new document to a chart.",
-      "x-domain": "Documents"
+      "x-domain": "Clinical"
     },
     {
       "name": "Document Types",
       "description": "The kinds of document the practice uses. Every document has one, and `uploadable` says which ones accept uploads.",
-      "x-domain": "Documents"
+      "x-domain": "Clinical"
     }
   ]
 }
