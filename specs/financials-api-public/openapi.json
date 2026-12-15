@@ -3,7 +3,7 @@
   "info": {
     "title": "Symplast Financials Public API",
     "description": "Authenticated, cursor-paged public read surface for financial data: payments, invoices, estimates, credit notes, gift cards, memberships and the catalog.\n\n**Authentication.** Send a bearer token from the Symplast developer portal. The tenant is taken from the token; there is no tenant parameter. A missing or invalid token is 401, and a token without the scope a path requires is 403 with the required scope named in the body.\n\n**Paging.** Every collection returns `data`, `hasMore` and `next`. Follow `next` verbatim and stop when `hasMore` is false; do not construct a cursor. A cursor is bound to the filters it was issued under, so changing a filter and replaying an old cursor is rejected rather than silently resumed. `pageSize` is a request, not a guarantee.\n\n**Reading changes.** Collections are change feeds, ordered oldest change first, so a consumer can poll for what moved. Pass `updatedSince` (an inclusive ISO-8601 instant) and read `modifiedDateUtc` off each record to checkpoint. `modifiedDateUtc` is never null: for a record never edited it equals `createdUtcDate`. Deleted, void and cancelled records stay in the feed with their status, so a consumer can correct figures it already holds; filter them out by status if you do not want them.\n\n**Errors** are `application/problem+json` (RFC 9457) with a stable `code` to match on.\n\n**Reference data.** A tenant reference collection — brands, categories, item types, occasions, payment modes, payment and discount reasons — is a FULL read, not a change feed: the tables carry no timestamp, so there is no `updatedSince` and a consumer keeping a local copy re-reads the whole collection. Rows the practice has removed are included with `isDeleted: true`, because historical records still reference them; filter on that flag for what is currently selectable. A status vocabulary is contract metadata rather than tenant data: it arrives complete and unpaged, is identical for every tenant, and never includes the `Unknown` sentinel, which exists only to absorb a stored value from outside the contract on the way out.\n\n**Money** fields are authoritative as published; do not recompute a total from the other fields.\n\n**Free-text fields may contain patient information.** Where a field is described as operator free text, treat it as PHI: do not log it, index it, or use it as a cache key.",
-    "version": "1.161.25"
+    "version": "1.161.29"
   },
   "servers": [
     {
@@ -1537,7 +1537,7 @@
           "Recurring Payments"
         ],
         "summary": "Get a recurring payment plan",
-        "description": "**Required scope:** `financials.recurring-payments.read`\n\nOne recurring payment plan by id. An id belonging to another tenant answers 404 rather than 403.",
+        "description": "**Required scope:** `financials.recurring-payments.read`\n\nOne recurring payment plan by id, with every charge it made: each linked payment (deleted and voided ones included) and each failed attempt, oldest first. An id belonging to another tenant answers 404 rather than 403.",
         "operationId": "GetRecurringPayment",
         "parameters": [
           {
@@ -1557,7 +1557,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PublicRecurringPayment"
+                  "$ref": "#/components/schemas/PublicRecurringPaymentDetails"
                 }
               }
             }
@@ -6572,6 +6572,179 @@
           }
         },
         "description": "    A recurring payment plan: a schedule that charges a patient's saved card. Each charge is a payment whose\n    `recurringPaymentId` names this plan.\n    Property order is the wire order. Not published: the schedule columns (DayFrequency,\nMonthFrequency, DayOfMonth), the saved card reference (PaymentMethodId), the operator\nfree text Notes, IsSharedWithPatient, the creating and modifying user ids, and the failure rows."
+      },
+      "PublicRecurringPaymentCharge": {
+        "type": "object",
+        "properties": {
+          "paymentId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Gets the payment id, resolvable on `/v1/financials/payments/{paymentId}`, or null for a\n`Failed` attempt, which created no payment.",
+            "format": "int32"
+          },
+          "status": {
+            "description": "Gets the charge's state. A payment keeps its place in the list when it is deleted or voided.",
+            "$ref": "#/components/schemas/PublicRecurringPaymentChargeStatus"
+          },
+          "date": {
+            "type": "string",
+            "description": "Gets the charge date: the payment's `paymentDate`, or the UTC date of a failed attempt.",
+            "format": "date"
+          },
+          "failureReason": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the payment gateway's reason a `Failed` attempt was declined, as the gateway worded it (for\nexample \"Insufficient funds\"), or null for a payment. Written by the gateway integration, never by\npractice staff, and not a fixed vocabulary: match on it at your own risk."
+          }
+        },
+        "description": "One charge of a recurring payment plan: a payment it created, or an attempt the gateway declined."
+      },
+      "PublicRecurringPaymentChargeStatus": {
+        "enum": [
+          "Active",
+          "Deleted",
+          "Voided",
+          "Failed"
+        ],
+        "description": "State of one charge in a recurring payment plan's `charges` list. A payment's three values are\nPublicPaymentStatus's, derived from the same two flags; `Failed` is a failed attempt,\nwhich has no payment. Fully derived, so it needs no Unknown sentinel."
+      },
+      "PublicRecurringPaymentDetails": {
+        "required": [
+          "externalId",
+          "currency",
+          "paymentMode",
+          "charges"
+        ],
+        "type": "object",
+        "properties": {
+          "recurringPaymentId": {
+            "type": "integer",
+            "description": "Gets the plan id.",
+            "format": "int32"
+          },
+          "externalId": {
+            "type": "string",
+            "description": "Gets the payment gateway's subscription id for this plan, for reconciling with the gateway."
+          },
+          "patientId": {
+            "type": "integer",
+            "description": "Gets the patient the plan charges.",
+            "format": "int32"
+          },
+          "locationId": {
+            "type": "integer",
+            "description": "Gets the location the plan's payments are taken at.",
+            "format": "int32"
+          },
+          "providerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Gets the provider credited with the plan's payments, or null.",
+            "format": "int32"
+          },
+          "installmentAmount": {
+            "type": "number",
+            "description": "Gets the amount of each installment, before the surcharge.",
+            "format": "double"
+          },
+          "surchargeAmount": {
+            "type": "number",
+            "description": "Gets the surcharge added to each installment. Zero when there is none.",
+            "format": "double"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Gets the currency. Always `USD`."
+          },
+          "installmentCount": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Gets the number of installments, or null for a plan that runs until it is cancelled.",
+            "format": "int32"
+          },
+          "startDate": {
+            "type": "string",
+            "description": "Gets the date of the first scheduled installment.",
+            "format": "date"
+          },
+          "nextPaymentDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the date of the next scheduled charge, or null when the plan is not charging: always null for\n`Paid`, `PartiallyPaid`, `Cancelled`, `Paused` and `FailedPaused`, and for a plan\nwhose installments are all charged.",
+            "format": "date"
+          },
+          "endDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Gets the date the plan ends. For a running plan with an installment count, the date of its last\nremaining installment. For a finished plan (`Paid`, `PartiallyPaid`, `Cancelled`) or one\nwhose installments are all charged, the date of its last charge, successful or failed. Null for a plan\nthat runs until cancelled, a paused plan, and a plan with no schedule or charge to date it by.",
+            "format": "date"
+          },
+          "status": {
+            "description": "Gets the plan's state.",
+            "$ref": "#/components/schemas/PublicRecurringPaymentStatus"
+          },
+          "paymentMode": {
+            "description": "Gets the payment method the plan's payments are recorded under.",
+            "$ref": "#/components/schemas/PublicPaymentModeReference"
+          },
+          "paymentReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Gets the reason the plan's payments are recorded under, or null.",
+                "$ref": "#/components/schemas/PublicPaymentReasonReference"
+              }
+            ]
+          },
+          "invoiceId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Gets the invoice the plan pays, or null.",
+            "format": "int32"
+          },
+          "estimateId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Gets the estimate the plan pays, or null.",
+            "format": "int32"
+          },
+          "createdUtcDate": {
+            "type": "string",
+            "description": "Gets when the plan was created, in UTC.",
+            "format": "date-time"
+          },
+          "modifiedDateUtc": {
+            "type": "string",
+            "description": "Gets the change-feed watermark, in UTC: when the plan last changed, or a payment or failure was added\nto it, removed from it or re-dated. Equals DateTimeOffset PublicRecurringPayment.CreatedUtcDate until then.",
+            "format": "date-time"
+          },
+          "charges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicRecurringPaymentCharge"
+            },
+            "description": "Gets the plan's charges, oldest first: every linked payment, deleted and voided ones included, and every\nfailed attempt. Only the single-plan read carries it; the list does not."
+          }
+        },
+        "description": "A recurring payment plan as `GET /v1/financials/recurring-payments/{recurringPaymentId}` returns it:\nthe plan, plus every charge it made."
       },
       "PublicRecurringPaymentStatus": {
         "enum": [
