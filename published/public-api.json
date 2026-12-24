@@ -3,7 +3,7 @@
   "info": {
     "title": "Symplast Public API",
     "description": "The unified Symplast Public API surface, composed from each service specification.",
-    "version": "0.1.501"
+    "version": "0.1.502"
   },
   "servers": [
     {
@@ -11,6 +11,16 @@
     }
   ],
   "tags": [
+    {
+      "name": "Activity Notes",
+      "description": "Notes the practice keeps on its patients: calls, emails, visits and insurance claim follow-up. List a patient's notes, or read one by id.",
+      "x-displayName": "Activity Notes"
+    },
+    {
+      "name": "Activity Note Types",
+      "description": "The practice's note types, as a tree. Use it to name and group notes by their `noteTypeId`.",
+      "x-displayName": "Activity Note Types"
+    },
     {
       "name": "Appointments",
       "description": "Appointments on the practice calendar. Keep a copy in sync with the change feed; the type and status lists decode an appointment's `appointmentType` and `status`, the stage list groups statuses into stages, and the purpose and payment-type lists hold the practice's other scheduling vocabularies.",
@@ -123,6 +133,314 @@
     }
   ],
   "paths": {
+    "/v1/activities/notes": {
+      "get": {
+        "tags": [
+          "Activity Notes"
+        ],
+        "summary": "Lists one patient's notes.",
+        "description": "**Required scope:** `clinical.activity-notes.read` (also accepted: `insurance.claim-notes.read`)\n\nReturns one patient's submitted notes, cursor-paged, newest first (`createdAt` descending). `patientId` is\nrequired and matches a note when any of its `patient` links is that patient. Drafts and deleted notes are\nnever returned. Follow `next` to page further.\n\n`clinical.activity-notes.read` shows activity notes. `insurance.claim-notes.read` shows claim notes, when the practice's insurance module is on. A token with both sees both.\n\n`effectiveDateFrom` and `effectiveDateTo` compare the UTC date of `createdAt`, both ends inclusive.\n`noteTypeId` can be repeated, and each type includes its sub-types.\n\nA user restricted to specific patients gets an empty page for any other patient, exactly like a patient with\nno notes. On a note shared with another patient they get the text, and `links` holds only the patients they\nmay access: the note's other links are left out. Every page that returns a note is recorded in the practice's\npatient access log.\n\nExample of one note:\n\n```json\n{\n  \"id\": 4210,\n  \"noteTypeId\": 42,\n  \"links\": [{ \"entity\": \"patient\", \"entityId\": 1001 }, { \"entity\": \"invoice\", \"entityId\": 5005 }],\n  \"text\": \"Called to confirm the follow-up visit.\",\n  \"createdByUserId\": 17,\n  \"createdAt\": \"2026-03-01T15:04:05Z\",\n  \"modifiedByUserId\": null,\n  \"modifiedAt\": null\n}\n```",
+        "operationId": "ListActivityNotes",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "query",
+            "description": "The patient whose notes are listed. Required. Matches a note when any of its `patient` links is this patient. A patient the signed-in user may not access, or one with no notes, gives an empty page rather than an error.",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "createdByUserId",
+            "in": "query",
+            "description": "Only notes written by this user (the note's `createdByUserId`).",
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "effectiveDateFrom",
+            "in": "query",
+            "description": "Only notes created on or after this date, comparing the UTC date of `createdAt`.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "effectiveDateTo",
+            "in": "query",
+            "description": "Only notes created on or before this date, comparing the UTC date of `createdAt`.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "noteTypeId",
+            "in": "query",
+            "description": "Only notes of this type or of any type below it. Repeat the parameter to match several types. A type that does not exist, or that the token cannot see, matches nothing.",
+            "schema": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "minimum": 1,
+                "type": "integer",
+                "format": "int32"
+              }
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Number of items per page, from 1 to 200. Defaults to 50.",
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor for the next page, taken from the previous page's `nextCursor`. Send it with the same filters; omit it for the first page. The `next` link already carries both.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of the patient's notes. Empty when the patient has no notes the caller may see.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResponsePublicActivityNote"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query value is missing, malformed or out of range (code `invalid-query-parameter`, with every rejected parameter in `errors`), the date range is reversed (code `invalid-date-range`), the cursor is malformed (code `invalid-cursor`), or the cursor was issued for other filters or another token's scopes (code `cursor-filter-mismatch`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request carries no valid gateway token. That is an RFC 9457 problem with code `unauthenticated`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no signed-in user the API can resolve in the practice (code `user-context-required`), or the user is not a practice user (code `user-type-not-supported`).\n\nA token without the required scope gets an RFC 9457 problem with code `insufficient_scope`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request could not be completed. That is an RFC 9457 problem with code `internal-error`; no data is returned.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error (RFC 9457 problem details).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/activities/notes/{id}": {
+      "get": {
+        "tags": [
+          "Activity Notes"
+        ],
+        "summary": "Gets one note.",
+        "description": "**Required scope:** `clinical.activity-notes.read` (also accepted: `insurance.claim-notes.read`)\n\nReturns one submitted note, in the same shape as the notes list. A draft, a deleted note, a note the token's\nscopes do not cover and a note of a patient the signed-in user may not access are all a 404, exactly like a\nnote that does not exist.\n\n`clinical.activity-notes.read` shows activity notes. `insurance.claim-notes.read` shows claim notes, when the practice's insurance module is on. A token with both sees both.\n\nFor a user restricted to specific patients, `links` on a note shared with another patient holds only the\npatients they may access. A returned note is recorded in the access log of every patient it is linked to.",
+        "operationId": "GetActivityNoteById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The note id, as returned in `id` by the notes list.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The note.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicActivityNote"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request carries no valid gateway token. That is an RFC 9457 problem with code `unauthenticated`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no signed-in user the API can resolve in the practice (code `user-context-required`), or the user is not a practice user (code `user-type-not-supported`).\n\nA token without the required scope gets an RFC 9457 problem with code `insufficient_scope`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No note with this id is visible to the caller (code `not-found`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request could not be completed. That is an RFC 9457 problem with code `internal-error`; no data is returned.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error (RFC 9457 problem details).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
+    "/v1/activities/note-types": {
+      "get": {
+        "tags": [
+          "Activity Note Types"
+        ],
+        "summary": "Lists the practice's note types.",
+        "description": "**Required scope:** `clinical.activity-notes.read` (also accepted: `insurance.claim-notes.read`)\n\nReturns every note type as a tree, unpaged: top-level types ordered by `id`, each with its sub-types in\n`children`, also ordered by `id`. Deleted and disabled types are included with `isDeleted` true, so the\n`noteTypeId` of any note resolves. Needs no signed-in user.\n\n`clinical.activity-notes.read` shows activity notes. `insurance.claim-notes.read` shows claim notes, when the practice's insurance module is on. A token with both sees both.\n\nExample of a two-level tree:\n\n```json\n{\n  \"data\": [\n    {\n      \"id\": 40, \"name\": \"Phone\", \"category\": \"activityNotes\", \"systemType\": \"phone\",\n      \"isSystem\": true, \"isDeleted\": false,\n      \"children\": [\n        {\n          \"id\": 42, \"name\": \"Called patient\", \"category\": \"activityNotes\",\n          \"systemType\": \"phoneCalledPatient\", \"isSystem\": true, \"isDeleted\": false, \"children\": []\n        }\n      ]\n    }\n  ]\n}\n```",
+        "operationId": "ListActivityNoteTypes",
+        "responses": {
+          "200": {
+            "description": "The note types the token can see. Empty when it can see none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicActivityNoteTypeList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The request carries no valid gateway token. That is an RFC 9457 problem with code `unauthenticated`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token holds none of the accepted scopes.\n\nA token without the required scope gets an RFC 9457 problem with code `insufficient_scope`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The request could not be completed. That is an RFC 9457 problem with code `internal-error`; no data is returned.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error (RFC 9457 problem details).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Bearer": []
+          }
+        ]
+      }
+    },
     "/v1/scheduling/appointments": {
       "get": {
         "tags": [
@@ -6535,6 +6853,331 @@
   },
   "components": {
     "schemas": {
+      "PagedResponsePublicActivityNote": {
+        "required": [
+          "data",
+          "pageSize",
+          "count",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicActivityNote"
+            },
+            "description": "The items in this page, in feed order. Empty when there are none."
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "The page size used for this page: the requested `pageSize`, or the default.",
+            "format": "int32"
+          },
+          "count": {
+            "type": "integer",
+            "description": "The number of items in `data`; never more than `pageSize`.",
+            "format": "int32"
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows. Keep paging while this is true."
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Cursor for the next page, to pass as `cursor`. Null when `hasMore` is false."
+          },
+          "next": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Relative URL of the next page, ready to request. Null when `hasMore` is false."
+          }
+        },
+        "description": "One page of `PublicActivityNote` items. Keep following `next` (or pass `nextCursor` as `cursor`) while `hasMore` is true."
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "URI identifying the problem type."
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Short, human-readable summary of the problem type."
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32",
+            "description": "The HTTP status code."
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Human-readable explanation of this occurrence of the problem."
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "URI reference identifying this occurrence of the problem."
+          }
+        },
+        "description": "RFC 9457 problem details describing an error response. Returned for 4xx and 5xx conditions across this API.",
+        "example": {
+          "type": "https://api.symplast.com/problems/invalid-cursor",
+          "title": "Invalid cursor",
+          "status": 400,
+          "detail": "The supplied cursor could not be decoded."
+        }
+      },
+      "PublicActivityNote": {
+        "required": [
+          "id",
+          "noteTypeId",
+          "links",
+          "text",
+          "createdByUserId",
+          "createdAt",
+          "modifiedByUserId",
+          "modifiedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The note id.",
+            "format": "int32"
+          },
+          "noteTypeId": {
+            "type": "integer",
+            "description": "The note type's id. Resolve it with the note-type tree.",
+            "format": "int32"
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicActivityNoteLink"
+            },
+            "description": "The records the note is linked to, in the order they were linked. For a user restricted to specific patients, a note\nshared with another patient carries only the links to the patients they may access."
+          },
+          "text": {
+            "type": "string",
+            "description": "The note text. Empty when the note has none."
+          },
+          "createdByUserId": {
+            "type": "integer",
+            "description": "The id of the practice or patient-app user who wrote the note.",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the note was created (UTC).",
+            "format": "date-time"
+          },
+          "modifiedByUserId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The id of the user who last edited the note. Null when it was never edited.",
+            "format": "int32"
+          },
+          "modifiedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When the note was last edited (UTC). Null when it was never edited. Submitting a draft does not count as an edit.",
+            "format": "date-time"
+          }
+        },
+        "description": "A submitted note the practice keeps, with the records it is linked to."
+      },
+      "PublicActivityNoteCategory": {
+        "enum": [
+          "activityNotes",
+          "claimNotes"
+        ],
+        "description": "What a note is about. `activityNotes`: a patient's activity. `claimNotes`: an insurance claim. New values may be added: tolerate unknown values."
+      },
+      "PublicActivityNoteLink": {
+        "required": [
+          "entity",
+          "entityId"
+        ],
+        "type": "object",
+        "properties": {
+          "entity": {
+            "description": "The kind of record.",
+            "$ref": "#/components/schemas/PublicActivityNoteLinkEntity"
+          },
+          "entityId": {
+            "type": "integer",
+            "description": "The record's id within its kind: a patient id, an invoice id, and so on.",
+            "format": "int32"
+          }
+        },
+        "description": "A record a note is linked to."
+      },
+      "PublicActivityNoteLinkEntity": {
+        "enum": [
+          "patient",
+          "invoice",
+          "estimate",
+          "document",
+          "claim"
+        ],
+        "description": "The kind of record a note is linked to: `patient`, `invoice`, `estimate`, `document` or `claim`. New values may be added: tolerate unknown values."
+      },
+      "PublicActivityNoteSystemType": {
+        "enum": [
+          "chat",
+          "directMail",
+          "directMailWelcomePacket",
+          "directMailPromotion",
+          "email",
+          "emailSent",
+          "emailReceived",
+          "emailThankYou",
+          "emailFollowUp",
+          "inPerson",
+          "inPersonScheduledAppointment",
+          "inPersonProvidedDocumentation",
+          "inPersonSpokeWithPatient",
+          "phone",
+          "phoneColdCall",
+          "phoneCalledPatient",
+          "phoneReceivedCallFromPatient",
+          "phoneLeftVoiceMail",
+          "phoneReceivedVoiceMail",
+          "phoneLeftMessageWithThirdParty",
+          "secureMessaging",
+          "secureMessagingSent",
+          "secureMessagingReceived",
+          "inApp",
+          "inAppRequestedForm",
+          "inAppSharedDocument",
+          "system",
+          "systemInviteSms",
+          "systemPatientStatementGenerated",
+          "contact",
+          "contactCalledPatient",
+          "videoVisit",
+          "videoVisitMeetNow",
+          "patientApp",
+          "appLoginLocked",
+          "appLoginUnlocked",
+          "appLoginDenied",
+          "appLoginAllowed",
+          "userAccountDeleted",
+          "appealSent",
+          "appealSentAuthorizationDetailsUpdated",
+          "appealSentCodingUpdated",
+          "correctedSubscriberInformation",
+          "credentialsUpdated",
+          "supportingDocumentationNeeded",
+          "patientBalancePastDue",
+          "contactedPatient",
+          "patientDisputing",
+          "resentBillingStatement",
+          "requestingWriteOff",
+          "submittedCorrectedClaim",
+          "reSubmissionAuthorizationDetailsUpdated",
+          "reSubmissionCodingUpdated",
+          "reSubmissionCredentialUpdated",
+          "subscriberInformationUpdated",
+          "intakeRequestSent"
+        ],
+        "description": "The built-in kind of a note type, such as `phoneCalledPatient` or `emailSent`. It does not change when the practice renames the type. New values may be added: tolerate unknown values."
+      },
+      "PublicActivityNoteType": {
+        "required": [
+          "id",
+          "name",
+          "category",
+          "systemType",
+          "isSystem",
+          "isDeleted",
+          "children"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The note type id, as in a note's `noteTypeId`.",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "The name the practice sees. Empty when the type has none."
+          },
+          "category": {
+            "description": "The category of the type's top-level type.",
+            "$ref": "#/components/schemas/PublicActivityNoteCategory"
+          },
+          "systemType": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The built-in kind. Null when the type has none, or has one this API does not know.",
+                "$ref": "#/components/schemas/PublicActivityNoteSystemType"
+              }
+            ]
+          },
+          "isSystem": {
+            "type": "boolean",
+            "description": "Whether Symplast provides the type. False for a type the practice created."
+          },
+          "isDeleted": {
+            "type": "boolean",
+            "description": "Whether the practice deleted the type, or disabled it when it is a system type. Notes written earlier keep it."
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicActivityNoteType"
+            },
+            "description": "The types directly below this one, ordered by id. Empty when there are none."
+          }
+        },
+        "description": "A note type, with the types below it."
+      },
+      "PublicActivityNoteTypeList": {
+        "required": [
+          "data"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicActivityNoteType"
+            },
+            "description": "The top-level note types, ordered by id. Empty when the token can see none."
+          }
+        },
+        "description": "The practice's note types, as a tree."
+      },
       "AppointmentPurposeLookup": {
         "required": [
           "id",
@@ -6842,54 +7485,6 @@
         "example": {
           "id": 1,
           "description": "Cash"
-        }
-      },
-      "ProblemDetails": {
-        "type": "object",
-        "properties": {
-          "type": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "URI identifying the problem type."
-          },
-          "title": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Short, human-readable summary of the problem type."
-          },
-          "status": {
-            "type": [
-              "null",
-              "integer"
-            ],
-            "format": "int32",
-            "description": "The HTTP status code."
-          },
-          "detail": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "Human-readable explanation of this occurrence of the problem."
-          },
-          "instance": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "description": "URI reference identifying this occurrence of the problem."
-          }
-        },
-        "description": "RFC 9457 problem details describing an error response. Returned for 4xx and 5xx conditions across this API.",
-        "example": {
-          "type": "https://api.symplast.com/problems/invalid-cursor",
-          "title": "Invalid cursor",
-          "status": 400,
-          "detail": "The supplied cursor could not be decoded."
         }
       },
       "PublicAppointment": {
@@ -12956,6 +13551,8 @@
     {
       "name": "Clinical",
       "tags": [
+        "Activity Notes",
+        "Activity Note Types",
         "Documents",
         "Document Types",
         "Media",
