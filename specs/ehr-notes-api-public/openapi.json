@@ -1,0 +1,1037 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Symplast EHR Notes Public API",
+    "description": "Authenticated, read-only public surface for a patient's EHR notes.",
+    "version": "1.46.44"
+  },
+  "servers": [
+    {
+      "url": "https://api.symplast.com"
+    }
+  ],
+  "paths": {
+    "/v1/ehr-notes": {
+      "get": {
+        "tags": [
+          "EHR Notes"
+        ],
+        "summary": "List a patient's EHR notes",
+        "description": "**Required scope:** `clinical.ehr-notes.read`\n\nReturns one patient's EHR (visit) notes as summaries, newest first: ordered by `createdAt` descending, then\n`id` descending. `patientId` is required.\n\nThe list carries no clinical text; `GET /v1/ehr-notes/{id}` returns a note with its chief complaint, physical\nexam and assessment.\n\nOnly `submitted` and `amended` notes are returned unless `includeDrafts=true`, which adds `posted` and `draft`\nnotes; those are not final.\n\nEvery version of a note is returned: a revision is a new note with a new `id`, and `isLatest` marks the newest\none of each appointment among the statuses returned. Because of that, a note's `isLatest` can differ with and\nwithout `includeDrafts`.\n\nBoth date ranges compare UTC dates, both ends inclusive; `submittedDate*` never matches a note that has not\nbeen submitted. Notes are returned even when their appointment was deleted in Symplast.\n\nFollow `next`, or resend every filter with `cursor`: a cursor sent with different filters is rejected with\n`cursor-filter-mismatch`.\n\nA user restricted to specific patients is refused with `patient-access-restricted`.",
+        "operationId": "ListEhrNotes",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "query",
+            "description": "Required. The patient whose notes are listed. A patient that does not exist returns an empty page.",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "appointmentId",
+            "in": "query",
+            "description": "Only the patient's notes of this appointment (every version). An appointment that does not exist or belongs to another patient returns an empty page.",
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "createdDateFrom",
+            "in": "query",
+            "description": "Only notes whose `createdAt` UTC date is on or after this date (inclusive). Must not be later than `createdDateTo`.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "createdDateTo",
+            "in": "query",
+            "description": "Only notes whose `createdAt` UTC date is on or before this date (inclusive).",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "submittedDateFrom",
+            "in": "query",
+            "description": "Only notes whose `submittedAt` UTC date is on or after this date (inclusive). A note that has not been submitted never matches. Must not be later than `submittedDateTo`.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "submittedDateTo",
+            "in": "query",
+            "description": "Only notes whose `submittedAt` UTC date is on or before this date (inclusive). A note that has not been submitted never matches.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "includeDrafts",
+            "in": "query",
+            "description": "`true` to also return notes that are not final: `posted` (posted by a non-admin user, not signed off) and `draft`. Defaults to `false`: only `submitted` and `amended` notes. A note's `isLatest` can differ with and without it.",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "description": "Number of items per page, from 1 to 200. Defaults to 50.",
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "Opaque cursor for the next page, taken from the previous page's `nextCursor`. Pass it back unchanged with every filter of the request that returned it; omit it for the first page. The `next` link already carries both.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResponsePublicEhrNoteSummary"
+                },
+                "example": {
+                  "data": [
+                    {
+                      "id": 102,
+                      "patientId": 7,
+                      "appointmentId": 50,
+                      "providerId": 12,
+                      "status": "amended",
+                      "isLatest": true,
+                      "authorUserId": 12,
+                      "createdAt": "2026-03-02T15:04:05.123Z",
+                      "submittedByUserId": 12,
+                      "submittedAt": "2026-03-02T16:00:00Z",
+                      "sharedWithPatient": false
+                    },
+                    {
+                      "id": 101,
+                      "patientId": 7,
+                      "appointmentId": 50,
+                      "providerId": 12,
+                      "status": "submitted",
+                      "isLatest": false,
+                      "authorUserId": 12,
+                      "createdAt": "2026-03-01T15:04:05Z",
+                      "submittedByUserId": 12,
+                      "submittedAt": "2026-03-01T15:30:00Z",
+                      "sharedWithPatient": true
+                    }
+                  ],
+                  "pageSize": 2,
+                  "count": 2,
+                  "hasMore": true,
+                  "nextCursor": "eyJr...",
+                  "next": "/v1/ehr-notes?patientId=7&pageSize=2&cursor=eyJr..."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query parameter is missing or invalid (`invalid-query-parameter`, naming each parameter in `errors`), the cursor cannot be read (`invalid-cursor`), or the request's filters differ from the cursor's (`cursor-filter-mismatch`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "invalid-query-parameter": {
+                    "summary": "invalid-query-parameter",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/invalid-query-parameter",
+                      "title": "Invalid query parameter",
+                      "status": 400,
+                      "detail": "`patientId` is required.",
+                      "code": "invalid-query-parameter",
+                      "errors": {
+                        "patientId": [
+                          "`patientId` is required."
+                        ]
+                      }
+                    }
+                  },
+                  "invalid-cursor": {
+                    "summary": "invalid-cursor",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/ehr-notes/invalid-cursor",
+                      "title": "Invalid cursor",
+                      "status": 400,
+                      "code": "invalid-cursor"
+                    }
+                  },
+                  "cursor-filter-mismatch": {
+                    "summary": "cursor-filter-mismatch",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/ehr-notes/cursor-filter-mismatch",
+                      "title": "Cursor filter mismatch",
+                      "status": 400,
+                      "code": "cursor-filter-mismatch"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid gateway token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/unauthenticated",
+                      "title": "Unauthenticated",
+                      "status": 401,
+                      "detail": "A valid gateway token is required to access this resource.",
+                      "code": "unauthenticated"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no signed-in practice user the API can resolve (`user-context-required`), the user is not a practice user (`user-type-not-supported`), or the user is restricted to specific patients (`patient-access-restricted`).\n\nA token without the required scope gets an RFC 9457 problem with code `insufficient_scope`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/insufficient_scope",
+                      "title": "Insufficient scope",
+                      "status": 403,
+                      "detail": "The request requires scope(s): clinical.ehr-notes.read.",
+                      "code": "insufficient_scope",
+                      "required_scopes": [
+                        "clinical.ehr-notes.read"
+                      ]
+                    }
+                  },
+                  "user-context-required": {
+                    "summary": "user-context-required",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/ehr-notes/user-context-required",
+                      "title": "User context required",
+                      "status": 403,
+                      "code": "user-context-required"
+                    }
+                  },
+                  "user-type-not-supported": {
+                    "summary": "user-type-not-supported",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/ehr-notes/user-type-not-supported",
+                      "title": "User type not supported",
+                      "status": 403,
+                      "code": "user-type-not-supported"
+                    }
+                  },
+                  "patient-access-restricted": {
+                    "summary": "patient-access-restricted",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/ehr-notes/patient-access-restricted",
+                      "title": "Patient access restricted",
+                      "status": 403,
+                      "code": "patient-access-restricted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "The method is not supported on this path (`method-not-allowed`). The surface is read-only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "method-not-allowed": {
+                    "summary": "method-not-allowed",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/method-not-allowed",
+                      "title": "Method not allowed",
+                      "status": 405,
+                      "detail": "The request method is not supported for this resource.",
+                      "code": "method-not-allowed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected failure (`internal-error`). The body carries no exception detail.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "internal-error": {
+                    "summary": "internal-error",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/internal-error",
+                      "title": "Internal server error",
+                      "status": 500,
+                      "detail": "An unexpected error occurred.",
+                      "code": "internal-error"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error (RFC 9457 problem details).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "internal-error": {
+                    "summary": "internal-error",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/internal-error",
+                      "title": "Internal server error",
+                      "status": 500,
+                      "detail": "An unexpected error occurred.",
+                      "code": "internal-error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/ehr-notes/{id}": {
+      "get": {
+        "tags": [
+          "EHR Notes"
+        ],
+        "summary": "Get an EHR note",
+        "description": "**Required scope:** `clinical.ehr-notes.read`\n\nReturns one EHR note with its chief complaint, physical exam and assessment, as HTML fragments decoded as\nstored and not sanitized: they may contain embedded images and links (including `data:` URIs and storage\nURLs). Treat them as untrusted HTML and sanitize them before rendering.\n\nOnly a `submitted` or `amended` note is returned unless `includeDrafts=true`; any other note answers `404`, as\ndoes a note that does not exist in the practice.\n\nA user restricted to specific patients is refused with `patient-access-restricted`.",
+        "operationId": "GetEhrNoteById",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The note id, a positive integer.",
+            "required": true,
+            "schema": {
+              "minimum": 1,
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "includeDrafts",
+            "in": "query",
+            "description": "`true` to also return notes that are not final: `posted` (posted by a non-admin user, not signed off) and `draft`. Defaults to `false`: only `submitted` and `amended` notes. A note's `isLatest` can differ with and without it.",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicEhrNote"
+                },
+                "example": {
+                  "id": 102,
+                  "patientId": 7,
+                  "appointmentId": 50,
+                  "providerId": 12,
+                  "status": "amended",
+                  "isLatest": true,
+                  "authorUserId": 12,
+                  "createdAt": "2026-03-02T15:04:05.123Z",
+                  "submittedByUserId": 12,
+                  "submittedAt": "2026-03-02T16:00:00Z",
+                  "sharedWithPatient": false,
+                  "chiefComplaint": "<p>...</p>",
+                  "physicalExam": "<p>...</p>",
+                  "assessment": "<p>...</p>"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A query parameter is invalid (`invalid-query-parameter`, naming each parameter in `errors`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "invalid-query-parameter": {
+                    "summary": "invalid-query-parameter",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/invalid-query-parameter",
+                      "title": "Invalid query parameter",
+                      "status": 400,
+                      "detail": "`includeDrafts` must be exactly `true` or `false`.",
+                      "code": "invalid-query-parameter",
+                      "errors": {
+                        "includeDrafts": [
+                          "`includeDrafts` must be exactly `true` or `false`."
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid gateway token (`unauthenticated`).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "unauthenticated": {
+                    "summary": "unauthenticated",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/unauthenticated",
+                      "title": "Unauthenticated",
+                      "status": 401,
+                      "detail": "A valid gateway token is required to access this resource.",
+                      "code": "unauthenticated"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request has no signed-in practice user the API can resolve (`user-context-required`), the user is not a practice user (`user-type-not-supported`), or the user is restricted to specific patients (`patient-access-restricted`).\n\nA token without the required scope gets an RFC 9457 problem with code `insufficient_scope`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "insufficient_scope": {
+                    "summary": "insufficient_scope",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/insufficient_scope",
+                      "title": "Insufficient scope",
+                      "status": 403,
+                      "detail": "The request requires scope(s): clinical.ehr-notes.read.",
+                      "code": "insufficient_scope",
+                      "required_scopes": [
+                        "clinical.ehr-notes.read"
+                      ]
+                    }
+                  },
+                  "user-context-required": {
+                    "summary": "user-context-required",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/ehr-notes/user-context-required",
+                      "title": "User context required",
+                      "status": 403,
+                      "code": "user-context-required"
+                    }
+                  },
+                  "user-type-not-supported": {
+                    "summary": "user-type-not-supported",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/ehr-notes/user-type-not-supported",
+                      "title": "User type not supported",
+                      "status": 403,
+                      "code": "user-type-not-supported"
+                    }
+                  },
+                  "patient-access-restricted": {
+                    "summary": "patient-access-restricted",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/ehr-notes/patient-access-restricted",
+                      "title": "Patient access restricted",
+                      "status": 403,
+                      "code": "patient-access-restricted"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No note with this id is available to this request (`not-found`): it does not exist in the practice, or its status is not returned without `includeDrafts=true`. An unknown path or an id that is not a positive integer is the shared `not-found`.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "not-found": {
+                    "summary": "not-found",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/ehr-notes/not-found",
+                      "title": "Not found",
+                      "status": 404,
+                      "detail": "No note with this id is available to this request.",
+                      "code": "not-found"
+                    }
+                  },
+                  "not-found (shared: unknown path or an id that is not a positive integer)": {
+                    "summary": "not-found (shared: unknown path or an id that is not a positive integer)",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/not-found",
+                      "title": "Not found",
+                      "status": 404,
+                      "detail": "The requested resource was not found.",
+                      "code": "not-found"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "The method is not supported on this path (`method-not-allowed`). The surface is read-only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "method-not-allowed": {
+                    "summary": "method-not-allowed",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/method-not-allowed",
+                      "title": "Method not allowed",
+                      "status": 405,
+                      "detail": "The request method is not supported for this resource.",
+                      "code": "method-not-allowed"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected failure (`internal-error`). The body carries no exception detail.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "internal-error": {
+                    "summary": "internal-error",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/internal-error",
+                      "title": "Internal server error",
+                      "status": 500,
+                      "detail": "An unexpected error occurred.",
+                      "code": "internal-error"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Unexpected error (RFC 9457 problem details).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                },
+                "examples": {
+                  "internal-error": {
+                    "summary": "internal-error",
+                    "value": {
+                      "type": "https://api.symplast.com/problems/internal-error",
+                      "title": "Internal server error",
+                      "status": 500,
+                      "detail": "An unexpected error occurred.",
+                      "code": "internal-error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "PagedResponsePublicEhrNoteSummary": {
+        "required": [
+          "data",
+          "pageSize",
+          "count",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicEhrNoteSummary"
+            },
+            "description": "The items in this page, in feed order. Empty when there are none.",
+            "example": [
+              {
+                "id": 102,
+                "patientId": 7,
+                "appointmentId": 50,
+                "providerId": 12,
+                "status": "amended",
+                "isLatest": true,
+                "authorUserId": 12,
+                "createdAt": "2026-03-02T15:04:05.123Z",
+                "submittedByUserId": 12,
+                "submittedAt": "2026-03-02T16:00:00Z",
+                "sharedWithPatient": false
+              },
+              {
+                "id": 101,
+                "patientId": 7,
+                "appointmentId": 50,
+                "providerId": 12,
+                "status": "submitted",
+                "isLatest": false,
+                "authorUserId": 12,
+                "createdAt": "2026-03-01T15:04:05Z",
+                "submittedByUserId": 12,
+                "submittedAt": "2026-03-01T15:30:00Z",
+                "sharedWithPatient": true
+              }
+            ]
+          },
+          "pageSize": {
+            "type": "integer",
+            "description": "The page size used for this page: the requested `pageSize`, or the default.",
+            "format": "int32",
+            "example": 2
+          },
+          "count": {
+            "type": "integer",
+            "description": "The number of items in `data`; never more than `pageSize`.",
+            "format": "int32",
+            "example": 2
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether another page follows. Keep paging while this is true.",
+            "example": true
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Cursor for the next page, to pass as `cursor`. Null when `hasMore` is false.",
+            "example": "eyJr..."
+          },
+          "next": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Relative URL of the next page, ready to request. Null when `hasMore` is false.",
+            "example": "/v1/ehr-notes?patientId=7&pageSize=2&cursor=eyJr..."
+          }
+        },
+        "description": "One page of `PublicEhrNoteSummary` items. Keep following `next` (or pass `nextCursor` as `cursor`) while `hasMore` is true.",
+        "example": {
+          "data": [
+            {
+              "id": 102,
+              "patientId": 7,
+              "appointmentId": 50,
+              "providerId": 12,
+              "status": "amended",
+              "isLatest": true,
+              "authorUserId": 12,
+              "createdAt": "2026-03-02T15:04:05.123Z",
+              "submittedByUserId": 12,
+              "submittedAt": "2026-03-02T16:00:00Z",
+              "sharedWithPatient": false
+            },
+            {
+              "id": 101,
+              "patientId": 7,
+              "appointmentId": 50,
+              "providerId": 12,
+              "status": "submitted",
+              "isLatest": false,
+              "authorUserId": 12,
+              "createdAt": "2026-03-01T15:04:05Z",
+              "submittedByUserId": 12,
+              "submittedAt": "2026-03-01T15:30:00Z",
+              "sharedWithPatient": true
+            }
+          ],
+          "pageSize": 2,
+          "count": 2,
+          "hasMore": true,
+          "nextCursor": "eyJr...",
+          "next": "/v1/ehr-notes?patientId=7&pageSize=2&cursor=eyJr..."
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "URI identifying the problem type.",
+            "example": "https://api.symplast.com/problems/ehr-notes/not-found"
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Short, human-readable summary of the problem type.",
+            "example": "Not found"
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The HTTP status code.",
+            "format": "int32",
+            "example": 404
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Human-readable explanation of this occurrence of the problem.",
+            "example": "No note with this id is available to this request."
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "URI reference identifying this occurrence of the problem."
+          }
+        },
+        "description": "RFC 9457 problem details describing an error response.",
+        "example": {
+          "type": "https://api.symplast.com/problems/ehr-notes/not-found",
+          "title": "Not found",
+          "status": 404,
+          "detail": "No note with this id is available to this request.",
+          "code": "not-found"
+        }
+      },
+      "PublicEhrNote": {
+        "required": [
+          "id",
+          "patientId",
+          "appointmentId",
+          "providerId",
+          "status",
+          "isLatest",
+          "authorUserId",
+          "createdAt",
+          "submittedByUserId",
+          "submittedAt",
+          "sharedWithPatient",
+          "chiefComplaint",
+          "physicalExam",
+          "assessment"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The note id. Every version of a note (each revision) is its own note with its own id.",
+            "format": "int32",
+            "example": 102
+          },
+          "patientId": {
+            "type": "integer",
+            "description": "The patient the note is about.",
+            "format": "int32",
+            "example": 7
+          },
+          "appointmentId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The appointment (visit) the note belongs to; `null` when the note has none.",
+            "format": "int32",
+            "example": 50
+          },
+          "providerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The provider's practice user id; `null` when the note records none.",
+            "format": "int32",
+            "example": 12
+          },
+          "status": {
+            "description": "The note's status. Only `submitted` and `amended` are final; `posted` and `draft` are returned only\nwith `includeDrafts=true`. New values may be added; clients must tolerate unknown values.",
+            "$ref": "#/components/schemas/PublicEhrNoteStatus"
+          },
+          "isLatest": {
+            "type": "boolean",
+            "description": "Whether this is the newest of its appointment's notes among the statuses returned for the request (newest by\n`submittedAt`, or `createdAt` when not submitted, then by `id`). Always `true` for a note without\nan appointment. It depends on `includeDrafts`, and it is computed when the note is read: a later revision turns\nit `false`.",
+            "example": true
+          },
+          "authorUserId": {
+            "type": "integer",
+            "description": "The practice user id of the note's owner.",
+            "format": "int32",
+            "example": 12
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the note (this version) was created, UTC.",
+            "format": "date-time",
+            "example": "2026-03-02T15:04:05.123Z"
+          },
+          "submittedByUserId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The practice user id of who submitted or posted it; `null` when the note records none.",
+            "format": "int32",
+            "example": 12
+          },
+          "submittedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When it was submitted or posted, UTC; `null` when it has not been.",
+            "format": "date-time",
+            "example": "2026-03-02T16:00:00Z"
+          },
+          "sharedWithPatient": {
+            "type": "boolean",
+            "description": "Whether the note is shared with the patient.",
+            "example": false
+          },
+          "chiefComplaint": {
+            "type": "string",
+            "description": "The chief complaint, an HTML fragment (`\"\"` when empty): untrusted HTML, decoded as stored; may contain embedded\nimages and links (including `data:` URIs and storage URLs); sanitize before rendering.",
+            "example": "<p>...</p>"
+          },
+          "physicalExam": {
+            "type": "string",
+            "description": "The physical exam, an HTML fragment (`\"\"` when empty): untrusted HTML, decoded as stored; may contain embedded\nimages and links (including `data:` URIs and storage URLs); sanitize before rendering.",
+            "example": "<p>...</p>"
+          },
+          "assessment": {
+            "type": "string",
+            "description": "The assessment, an HTML fragment (`\"\"` when empty): untrusted HTML, decoded as stored; may contain embedded\nimages and links (including `data:` URIs and storage URLs); sanitize before rendering.",
+            "example": "<p>...</p>"
+          }
+        },
+        "description": "A note as `GET /v1/ehr-notes/{id}` returns it: the summary's properties plus the three clinical sections. A\nseparate type, so the list schema provably carries no section property.",
+        "example": {
+          "id": 102,
+          "patientId": 7,
+          "appointmentId": 50,
+          "providerId": 12,
+          "status": "amended",
+          "isLatest": true,
+          "authorUserId": 12,
+          "createdAt": "2026-03-02T15:04:05.123Z",
+          "submittedByUserId": 12,
+          "submittedAt": "2026-03-02T16:00:00Z",
+          "sharedWithPatient": false,
+          "chiefComplaint": "<p>...</p>",
+          "physicalExam": "<p>...</p>",
+          "assessment": "<p>...</p>"
+        }
+      },
+      "PublicEhrNoteStatus": {
+        "enum": [
+          "submitted",
+          "amended",
+          "posted",
+          "draft"
+        ],
+        "description": "A note's public status. `submitted`: signed off, final. `amended`: a signed-off revision of an earlier note,\nfinal. `posted`: posted by a non-admin user and not signed off, not final. `draft`: unfinished, not final.\nNew values may be added; clients must tolerate unknown values.",
+        "example": "amended"
+      },
+      "PublicEhrNoteSummary": {
+        "required": [
+          "id",
+          "patientId",
+          "appointmentId",
+          "providerId",
+          "status",
+          "isLatest",
+          "authorUserId",
+          "createdAt",
+          "submittedByUserId",
+          "submittedAt",
+          "sharedWithPatient"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The note id. Every version of a note (each revision) is its own note with its own id.",
+            "format": "int32",
+            "example": 102
+          },
+          "patientId": {
+            "type": "integer",
+            "description": "The patient the note is about.",
+            "format": "int32",
+            "example": 7
+          },
+          "appointmentId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The appointment (visit) the note belongs to; `null` when the note has none.",
+            "format": "int32",
+            "example": 50
+          },
+          "providerId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The provider's practice user id; `null` when the note records none.",
+            "format": "int32",
+            "example": 12
+          },
+          "status": {
+            "description": "The note's status. Only `submitted` and `amended` are final; `posted` and `draft` are returned only\nwith `includeDrafts=true`. New values may be added; clients must tolerate unknown values.",
+            "$ref": "#/components/schemas/PublicEhrNoteStatus"
+          },
+          "isLatest": {
+            "type": "boolean",
+            "description": "Whether this is the newest of its appointment's notes among the statuses returned for the request (newest by\n`submittedAt`, or `createdAt` when not submitted, then by `id`). Always `true` for a note without\nan appointment. It depends on `includeDrafts`, and it is computed when the note is read: a later revision turns\nit `false`.",
+            "example": true
+          },
+          "authorUserId": {
+            "type": "integer",
+            "description": "The practice user id of the note's owner.",
+            "format": "int32",
+            "example": 12
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the note (this version) was created, UTC.",
+            "format": "date-time",
+            "example": "2026-03-02T15:04:05.123Z"
+          },
+          "submittedByUserId": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The practice user id of who submitted or posted it; `null` when the note records none.",
+            "format": "int32",
+            "example": 12
+          },
+          "submittedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "When it was submitted or posted, UTC; `null` when it has not been.",
+            "format": "date-time",
+            "example": "2026-03-02T16:00:00Z"
+          },
+          "sharedWithPatient": {
+            "type": "boolean",
+            "description": "Whether the note is shared with the patient.",
+            "example": false
+          }
+        },
+        "description": "A note as `GET /v1/ehr-notes` lists it: no clinical text. Every property is always present, `null` where\nnullable, and every value comes from the stored note.",
+        "example": {
+          "id": 102,
+          "patientId": 7,
+          "appointmentId": 50,
+          "providerId": 12,
+          "status": "amended",
+          "isLatest": true,
+          "authorUserId": 12,
+          "createdAt": "2026-03-02T15:04:05.123Z",
+          "submittedByUserId": 12,
+          "submittedAt": "2026-03-02T16:00:00Z",
+          "sharedWithPatient": false
+        }
+      }
+    },
+    "securitySchemes": {
+      "Bearer": {
+        "type": "http",
+        "description": "Bearer access token. Send it as the `Authorization: Bearer <token>` header.",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "security": [
+    {
+      "Bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "EHR Notes",
+      "description": "A patient's EHR (visit) notes: summaries newest first, and one note with its chief complaint, physical exam and assessment. Finalized notes only unless drafts are requested.",
+      "x-domain": "Clinical"
+    }
+  ]
+}
