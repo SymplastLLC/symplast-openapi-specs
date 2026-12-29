@@ -3,7 +3,7 @@
   "info": {
     "title": "Symplast Activities Public API",
     "description": "Authenticated, read-only public surface for the notes a practice keeps on its patients and insurance claims, and for its note types.",
-    "version": "1.9.25"
+    "version": "1.10.2"
   },
   "servers": [
     {
