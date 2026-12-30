@@ -3,7 +3,7 @@
   "info": {
     "title": "Symplast EHR Notes Public API",
     "description": "Authenticated, read-only public surface for a patient's EHR notes.",
-    "version": "1.47.4"
+    "version": "1.47.7"
   },
   "servers": [
     {
